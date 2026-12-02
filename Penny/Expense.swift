@@ -151,3 +151,138 @@ final class Expense {
         self.date = date
     }
 }
+
+/// Time range options for the home spending bar chart.
+enum SpendingChartPeriod: String, CaseIterable, Identifiable {
+    case weekly = "Weekly"
+    case monthly = "Monthly"
+
+    var id: String { rawValue }
+}
+
+/// One day's total spending for Swift Charts.
+struct DailySpendingPoint: Identifiable {
+    let date: Date
+    let amount: Double
+
+    var id: Date { date }
+}
+
+/// Spending summary for a single expense category.
+struct CategorySpendingSummary: Identifiable {
+    let category: ExpenseCategory
+    let total: Double
+    let percentage: Double
+
+    var id: ExpenseCategory { category }
+}
+
+/// Pure helper functions that compute summaries and chart data from saved Expense records.
+enum ExpenseAnalytics {
+    static func expenses(
+        from allExpenses: [Expense],
+        inMonthOf referenceDate: Date = .now,
+        calendar: Calendar = .current
+    ) -> [Expense] {
+        allExpenses.filter { calendar.isDate($0.date, equalTo: referenceDate, toGranularity: .month) }
+    }
+
+    static func total(
+        for allExpenses: [Expense],
+        inMonthOf referenceDate: Date = .now,
+        calendar: Calendar = .current
+    ) -> Double {
+        expenses(from: allExpenses, inMonthOf: referenceDate, calendar: calendar)
+            .reduce(0) { $0 + $1.amount }
+    }
+
+    static func previousMonthDate(
+        relativeTo referenceDate: Date = .now,
+        calendar: Calendar = .current
+    ) -> Date {
+        calendar.date(byAdding: .month, value: -1, to: referenceDate) ?? referenceDate
+    }
+
+    /// Returns percentage change from the previous month, or nil when previous month spending is zero.
+    static func monthOverMonthPercentage(current: Double, previous: Double) -> Double? {
+        guard previous > 0 else { return nil }
+        return ((current - previous) / previous) * 100
+    }
+
+    static func dailySpending(
+        for allExpenses: [Expense],
+        period: SpendingChartPeriod,
+        referenceDate: Date = .now,
+        calendar: Calendar = .current
+    ) -> [DailySpendingPoint] {
+        // Group all expenses by calendar day first for quick lookup.
+        var totalsByDay: [Date: Double] = [:]
+        for expense in allExpenses {
+            let day = calendar.startOfDay(for: expense.date)
+            totalsByDay[day, default: 0] += expense.amount
+        }
+
+        let today = calendar.startOfDay(for: referenceDate)
+
+        switch period {
+        case .weekly:
+            return (-6...0).compactMap { offset in
+                guard let day = calendar.date(byAdding: .day, value: offset, to: today) else {
+                    return nil
+                }
+                return DailySpendingPoint(date: day, amount: totalsByDay[day] ?? 0)
+            }
+
+        case .monthly:
+            guard
+                let monthInterval = calendar.dateInterval(of: .month, for: referenceDate),
+                let dayRange = calendar.range(of: .day, in: .month, for: referenceDate)
+            else {
+                return []
+            }
+
+            let monthStart = calendar.startOfDay(for: monthInterval.start)
+            return dayRange.compactMap { dayNumber in
+                guard let day = calendar.date(byAdding: .day, value: dayNumber - 1, to: monthStart) else {
+                    return nil
+                }
+                return DailySpendingPoint(date: day, amount: totalsByDay[day] ?? 0)
+            }
+        }
+    }
+
+    static func categoryBreakdown(
+        for allExpenses: [Expense],
+        inMonthOf referenceDate: Date = .now,
+        includeZeroCategories: Bool = false,
+        calendar: Calendar = .current
+    ) -> [CategorySpendingSummary] {
+        let monthExpenses = expenses(from: allExpenses, inMonthOf: referenceDate, calendar: calendar)
+        let monthTotal = monthExpenses.reduce(0) { $0 + $1.amount }
+
+        let summaries: [CategorySpendingSummary] = ExpenseCategory.allCases.compactMap { category in
+            let total = monthExpenses
+                .filter { $0.category == category }
+                .reduce(0) { $0 + $1.amount }
+
+            if !includeZeroCategories && total <= 0 {
+                return nil
+            }
+
+            let percentage = monthTotal > 0 ? (total / monthTotal) * 100 : 0
+            return CategorySpendingSummary(category: category, total: total, percentage: percentage)
+        }
+
+        return summaries.sorted { $0.total > $1.total }
+    }
+
+    static func averageDailySpending(
+        for allExpenses: [Expense],
+        inMonthOf referenceDate: Date = .now,
+        calendar: Calendar = .current
+    ) -> Double {
+        let elapsedDays = max(1, calendar.component(.day, from: referenceDate))
+        let monthTotal = total(for: allExpenses, inMonthOf: referenceDate, calendar: calendar)
+        return monthTotal / Double(elapsedDays)
+    }
+}

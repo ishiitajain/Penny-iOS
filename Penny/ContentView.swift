@@ -3,38 +3,71 @@
 //  Penny
 //
 
+import Charts
 import SwiftData
 import SwiftUI
 
+enum AppTab: Hashable {
+    case home
+    case insights
+    case history
+}
+
 struct ContentView: View {
+    @State private var selectedTab: AppTab = .home
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            HomeView(selectedTab: $selectedTab)
+                .tabItem {
+                    Label("Home", systemImage: "house.fill")
+                }
+                .tag(AppTab.home)
+
+            InsightsView()
+                .tabItem {
+                    Label("Insights", systemImage: "chart.pie.fill")
+                }
+                .tag(AppTab.insights)
+
+            HistoryView()
+                .tabItem {
+                    Label("History", systemImage: "clock.fill")
+                }
+                .tag(AppTab.history)
+        }
+    }
+}
+
+private struct HomeView: View {
     // Access SwiftData's model context to delete expenses.
     @Environment(\.modelContext) private var modelContext
 
     // Automatically fetch all expenses, sorted with the newest date first.
     @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
 
+    @Binding var selectedTab: AppTab
+
     // Controls whether the Add Expense sheet is currently shown.
     @State private var showingAddExpense = false
 
-    // Expenses belonging to the current calendar month.
-    private var currentMonthExpenses: [Expense] {
-        expenses.filter { Calendar.current.isDate($0.date, equalTo: .now, toGranularity: .month) }
-    }
+    // Switches the daily spending graph between last 7 days and current month.
+    @State private var chartPeriod: SpendingChartPeriod = .weekly
 
-    // Sum of expenses recorded in the current calendar month.
     private var monthlyTotal: Double {
-        currentMonthExpenses.reduce(0) { $0 + $1.amount }
+        ExpenseAnalytics.total(for: expenses, inMonthOf: .now)
     }
 
-    // Totals grouped by category for the current month, sorted highest first.
-    private var categoryBreakdown: [(category: ExpenseCategory, total: Double)] {
-        ExpenseCategory.allCases.compactMap { category in
-            let total = currentMonthExpenses
-                .filter { $0.category == category }
-                .reduce(0) { $0 + $1.amount }
-            return total > 0 ? (category, total) : nil
-        }
-        .sorted { $0.total > $1.total }
+    private var dailySpending: [DailySpendingPoint] {
+        ExpenseAnalytics.dailySpending(for: expenses, period: chartPeriod, referenceDate: .now)
+    }
+
+    private var chartPeriodTotal: Double {
+        dailySpending.reduce(0) { $0 + $1.amount }
+    }
+
+    private var recentExpenses: [Expense] {
+        Array(expenses.prefix(5))
     }
 
     var body: some View {
@@ -45,20 +78,18 @@ struct ContentView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
+                spendingChartCard
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+
                 transactionCountCard
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
-                if !categoryBreakdown.isEmpty {
-                    categoryBreakdownCard
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-
                 recentExpensesHeader
-                    .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 2, trailing: 20))
+                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 2, trailing: 20))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
@@ -68,13 +99,13 @@ struct ContentView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 } else {
-                    ForEach(expenses) { expense in
+                    ForEach(recentExpenses) { expense in
                         ExpenseRow(expense: expense)
                             .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }
-                    .onDelete(perform: deleteExpenses)
+                    .onDelete(perform: deleteRecentExpenses)
                 }
             }
             .listStyle(.plain)
@@ -83,12 +114,6 @@ struct ContentView: View {
             .animation(.snappy, value: expenses.count)
             .navigationTitle("Penny")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if !expenses.isEmpty {
-                        EditButton()
-                    }
-                }
-
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingAddExpense = true
@@ -150,6 +175,89 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(Color.primary.opacity(0.06), lineWidth: 1)
         )
+        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
+    }
+
+    private var spendingChartCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Daily Spending")
+                        .font(.subheadline.weight(.semibold))
+
+                    Text(
+                        chartPeriod == .weekly
+                            ? "Last 7 days: \(chartPeriodTotal.formatted(.currency(code: "INR")))"
+                            : "This month: \(chartPeriodTotal.formatted(.currency(code: "INR")))"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                }
+
+                Spacer()
+
+                Picker("Period", selection: $chartPeriod) {
+                    ForEach(SpendingChartPeriod.allCases) { period in
+                        Text(period.rawValue).tag(period)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 156)
+            }
+
+            Chart(dailySpending) { point in
+                BarMark(
+                    x: .value("Day", point.date, unit: .day),
+                    y: .value("Amount", point.amount)
+                )
+                .foregroundStyle(ExpenseCategory.bills.color.opacity(0.68))
+                .cornerRadius(chartPeriod == .weekly ? 6 : 3)
+            }
+            .frame(height: 150)
+            .chartXAxis {
+                if chartPeriod == .weekly {
+                    AxisMarks(values: .stride(by: .day)) { _ in
+                        AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true)
+                            .font(.caption2)
+                    }
+                } else {
+                    AxisMarks(values: .stride(by: .day, count: 7)) { _ in
+                        AxisValueLabel(format: .dateTime.day(), centered: true)
+                            .font(.caption2)
+                    }
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
+                    AxisGridLine()
+                        .foregroundStyle(Color.primary.opacity(0.06))
+
+                    if let amount = value.as(Double.self) {
+                        AxisValueLabel {
+                            Text(amount.formatted(.currency(code: "INR").precision(.fractionLength(0))))
+                                .font(.caption2)
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if chartPeriodTotal == 0 {
+                    Text("No spending recorded for this period")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .animation(.snappy, value: chartPeriod)
+        }
+        .padding(16)
+        .background(PastelTheme.cardSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Color.primary.opacity(0.05), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
     }
 
     private var transactionCountCard: some View {
@@ -188,90 +296,22 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(Color.primary.opacity(0.05), lineWidth: 1)
         )
-    }
-
-    private var categoryBreakdownCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Category Breakdown")
-                    .font(.subheadline.weight(.semibold))
-
-                Spacer()
-
-                Text("This Month")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 3)
-                    .background(PastelTheme.warmCreamBubble)
-                    .clipShape(Capsule())
-            }
-
-            // Segmented pastel bar showing how monthly spending splits across categories.
-            GeometryReader { proxy in
-                let spacing: CGFloat = 3
-                let totalSpacing = CGFloat(max(0, categoryBreakdown.count - 1)) * spacing
-                let usableWidth = max(0, proxy.size.width - totalSpacing)
-
-                HStack(spacing: spacing) {
-                    ForEach(categoryBreakdown, id: \.category) { item in
-                        let ratio = monthlyTotal > 0 ? item.total / monthlyTotal : 0
-                        Capsule()
-                            .fill(item.category.color.opacity(0.75))
-                            .frame(width: max(8, usableWidth * ratio))
-                    }
-                }
-            }
-            .frame(height: 8)
-
-            VStack(spacing: 8) {
-                ForEach(categoryBreakdown, id: \.category) { item in
-                    let percentage = monthlyTotal > 0 ? Int((item.total / monthlyTotal) * 100) : 0
-
-                    HStack(spacing: 8) {
-                        Image(systemName: item.category.iconName)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(item.category.color)
-                            .frame(width: 24, height: 24)
-                            .background(item.category.pastelBackground)
-                            .clipShape(Circle())
-
-                        Text(item.category.rawValue)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(item.category.color)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(item.category.pastelBackground)
-                            .clipShape(Capsule())
-
-                        Spacer()
-
-                        Text("\(percentage)%")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-
-                        Text(item.total.formatted(.currency(code: "INR")))
-                            .font(.system(.caption, design: .rounded, weight: .semibold))
-                            .monospacedDigit()
-                    }
-                }
-            }
-        }
-        .padding(14)
-        .background(PastelTheme.cardSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.primary.opacity(0.05), lineWidth: 1)
-        )
+        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
     }
 
     private var recentExpensesHeader: some View {
         HStack {
             Text("Recent Expenses")
                 .font(.headline)
+
             Spacer()
+
+            if expenses.count > recentExpenses.count {
+                Button("See All") {
+                    selectedTab = .history
+                }
+                .font(.subheadline.weight(.medium))
+            }
         }
     }
 
@@ -300,21 +340,23 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(Color.primary.opacity(0.05), lineWidth: 1)
         )
+        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
     }
 
     // MARK: - Actions
 
-    private func deleteExpenses(at offsets: IndexSet) {
+    private func deleteRecentExpenses(at offsets: IndexSet) {
         withAnimation(.snappy) {
             for index in offsets {
-                modelContext.delete(expenses[index])
+                modelContext.delete(recentExpenses[index])
             }
+            try? modelContext.save()
         }
     }
 }
 
 /// A rounded bubble row showing a circular category icon, pill badge, date, and amount.
-private struct ExpenseRow: View {
+struct ExpenseRow: View {
     let expense: Expense
 
     var body: some View {
@@ -361,6 +403,7 @@ private struct ExpenseRow: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(Color.primary.opacity(0.05), lineWidth: 1)
         )
+        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
     }
 }
 

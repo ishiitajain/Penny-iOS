@@ -218,6 +218,7 @@ struct AddExpenseView: View {
         )
 
         modelContext.insert(expense)
+        try? modelContext.save()
         dismiss()
     }
 }
