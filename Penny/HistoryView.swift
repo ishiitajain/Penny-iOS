@@ -7,10 +7,19 @@ import SwiftData
 import SwiftUI
 
 struct HistoryView: View {
+    // Gives us access to SwiftData so we can delete expenses.
     @Environment(\.modelContext) private var modelContext
 
-    // Fetch all saved expenses sorted newest-first.
+    // Automatically loads all saved expenses, sorted newest first.
     @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
+
+    private var transactionCountText: String {
+        if expenses.count == 1 {
+            return "1 Transaction"
+        } else {
+            return "\(expenses.count) Transactions"
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -35,7 +44,7 @@ struct HistoryView: View {
                     .listRowSeparator(.hidden)
                 } else {
                     HStack {
-                        Text("\(expenses.count) \(expenses.count == 1 ? "Transaction" : "Transactions")")
+                        Text(transactionCountText)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
 
@@ -61,7 +70,6 @@ struct HistoryView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(PastelTheme.canvasBackground)
-            .animation(.snappy, value: expenses.count)
             .navigationTitle("History")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -74,7 +82,7 @@ struct HistoryView: View {
     }
 
     private func deleteExpenses(at offsets: IndexSet) {
-        withAnimation(.snappy) {
+        withAnimation {
             for index in offsets {
                 modelContext.delete(expenses[index])
             }

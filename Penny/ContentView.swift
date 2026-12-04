@@ -14,6 +14,7 @@ enum AppTab: Hashable {
 }
 
 struct ContentView: View {
+    // Tracks which bottom tab is currently active.
     @State private var selectedTab: AppTab = .home
 
     var body: some View {
@@ -40,18 +41,16 @@ struct ContentView: View {
 }
 
 private struct HomeView: View {
-    // Access SwiftData's model context to delete expenses.
+    // Gives us access to SwiftData so we can delete expenses.
     @Environment(\.modelContext) private var modelContext
 
-    // Automatically fetch all expenses, sorted with the newest date first.
+    // Automatically loads all saved expenses, sorted newest first.
     @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
 
+    // Connected to ContentView so "See All" can switch to the History tab.
     @Binding var selectedTab: AppTab
 
-    // Controls whether the Add Expense sheet is currently shown.
     @State private var showingAddExpense = false
-
-    // Switches the daily spending graph between last 7 days and current month.
     @State private var chartPeriod: SpendingChartPeriod = .weekly
 
     private var monthlyTotal: Double {
@@ -63,7 +62,11 @@ private struct HomeView: View {
     }
 
     private var chartPeriodTotal: Double {
-        dailySpending.reduce(0) { $0 + $1.amount }
+        var total = 0.0
+        for point in dailySpending {
+            total += point.amount
+        }
+        return total
     }
 
     private var recentExpenses: [Expense] {
@@ -111,7 +114,6 @@ private struct HomeView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(PastelTheme.canvasBackground)
-            .animation(.snappy, value: expenses.count)
             .navigationTitle("Penny")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -134,9 +136,12 @@ private struct HomeView: View {
     // MARK: - Dashboard Cards
 
     private var monthlySummaryCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let monthTitle = Date.now.formatted(.dateTime.month(.wide).year())
+        let formattedTotal = monthlyTotal.formatted(.currency(code: "INR"))
+
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(Date.now.formatted(.dateTime.month(.wide).year()))
+                Text(monthTitle)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ExpenseCategory.bills.color)
                     .padding(.horizontal, 12)
@@ -159,7 +164,7 @@ private struct HomeView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
 
-                Text(monthlyTotal.formatted(.currency(code: "INR")))
+                Text(formattedTotal)
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -179,20 +184,22 @@ private struct HomeView: View {
     }
 
     private var spendingChartCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let formattedPeriodTotal = chartPeriodTotal.formatted(.currency(code: "INR"))
+        let periodSubtitle = chartPeriod == .weekly
+            ? "Last 7 days: \(formattedPeriodTotal)"
+            : "This month: \(formattedPeriodTotal)"
+        let barCornerRadius: CGFloat = chartPeriod == .weekly ? 6 : 3
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Daily Spending")
                         .font(.subheadline.weight(.semibold))
 
-                    Text(
-                        chartPeriod == .weekly
-                            ? "Last 7 days: \(chartPeriodTotal.formatted(.currency(code: "INR")))"
-                            : "This month: \(chartPeriodTotal.formatted(.currency(code: "INR")))"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                    Text(periodSubtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
 
                 Spacer()
@@ -212,7 +219,7 @@ private struct HomeView: View {
                     y: .value("Amount", point.amount)
                 )
                 .foregroundStyle(ExpenseCategory.bills.color.opacity(0.68))
-                .cornerRadius(chartPeriod == .weekly ? 6 : 3)
+                .cornerRadius(barCornerRadius)
             }
             .frame(height: 150)
             .chartXAxis {
@@ -248,7 +255,6 @@ private struct HomeView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .animation(.snappy, value: chartPeriod)
         }
         .padding(16)
         .background(PastelTheme.cardSurface)
@@ -346,7 +352,7 @@ private struct HomeView: View {
     // MARK: - Actions
 
     private func deleteRecentExpenses(at offsets: IndexSet) {
-        withAnimation(.snappy) {
+        withAnimation {
             for index in offsets {
                 modelContext.delete(recentExpenses[index])
             }

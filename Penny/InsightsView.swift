@@ -8,7 +8,7 @@ import SwiftData
 import SwiftUI
 
 struct InsightsView: View {
-    // Automatically stay in sync with all saved SwiftData expenses.
+    // Automatically loads all saved expenses, sorted newest first.
     @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
 
     private var currentMonthTotal: Double {
@@ -39,7 +39,11 @@ struct InsightsView: View {
     }
 
     private var activeCategorySummaries: [CategorySpendingSummary] {
-        allCategorySummaries.filter { $0.total > 0 }
+        var active: [CategorySpendingSummary] = []
+        for summary in allCategorySummaries where summary.total > 0 {
+            active.append(summary)
+        }
+        return active
     }
 
     private var highestCategory: CategorySpendingSummary? {
@@ -65,7 +69,6 @@ struct InsightsView: View {
                 .padding(16)
             }
             .background(PastelTheme.canvasBackground)
-            .animation(.snappy, value: expenses.count)
             .navigationTitle("Insights")
         }
     }
@@ -127,63 +130,64 @@ struct InsightsView: View {
         .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
     }
 
-    @ViewBuilder
     private var comparisonBadge: some View {
+        var text = "No spending yet"
+        var iconName: String? = nil
+        var textColor: Color = .secondary
+        var backgroundColor = PastelTheme.warmCreamBubble
+
         if let change = monthChangePercentage {
             if change > 0.05 {
-                Label("\(String(format: "%.1f", change))% more", systemImage: "arrow.up.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ExpenseCategory.shopping.color)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(PastelTheme.blushPinkBubble)
-                    .clipShape(Capsule())
+                text = String(format: "%.1f%% more", change)
+                iconName = "arrow.up.right"
+                textColor = ExpenseCategory.shopping.color
+                backgroundColor = PastelTheme.blushPinkBubble
             } else if change < -0.05 {
-                Label("\(String(format: "%.1f", abs(change)))% less", systemImage: "arrow.down.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ExpenseCategory.health.color)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(PastelTheme.mintGreenBubble)
-                    .clipShape(Capsule())
+                text = String(format: "%.1f%% less", abs(change))
+                iconName = "arrow.down.right"
+                textColor = ExpenseCategory.health.color
+                backgroundColor = PastelTheme.mintGreenBubble
             } else {
-                Text("Same as last month")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(PastelTheme.warmCreamBubble)
-                    .clipShape(Capsule())
+                text = "Same as last month"
             }
-        } else {
-            Text(currentMonthTotal > 0 ? "No prior month data" : "No spending yet")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(PastelTheme.warmCreamBubble)
-                .clipShape(Capsule())
+        } else if currentMonthTotal > 0 {
+            text = "No prior month data"
         }
+
+        return HStack(spacing: 4) {
+            if let iconName {
+                Image(systemName: iconName)
+            }
+            Text(text)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(textColor)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(backgroundColor)
+        .clipShape(Capsule())
     }
 
     // MARK: - Highlights Row
 
     private var highlightsRow: some View {
-        HStack(spacing: 12) {
+        let dayWord = elapsedDaysThisMonth == 1 ? "day" : "days"
+
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: highestCategory?.category.iconName ?? "crown.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(highestCategory?.category.color ?? ExpenseCategory.bills.color)
-                    .frame(width: 36, height: 36)
-                    .background(highestCategory?.category.pastelBackground ?? PastelTheme.lavenderBubble)
-                    .clipShape(Circle())
+                if let highestCategory {
+                    Image(systemName: highestCategory.category.iconName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(highestCategory.category.color)
+                        .frame(width: 36, height: 36)
+                        .background(highestCategory.category.pastelBackground)
+                        .clipShape(Circle())
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Top Category")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Top Category")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
 
-                    if let highestCategory {
                         Text(highestCategory.category.rawValue)
                             .font(.system(.headline, design: .rounded, weight: .bold))
                             .lineLimit(1)
@@ -192,7 +196,20 @@ struct InsightsView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(highestCategory.category.color)
                             .monospacedDigit()
-                    } else {
+                    }
+                } else {
+                    Image(systemName: "crown.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ExpenseCategory.bills.color)
+                        .frame(width: 36, height: 36)
+                        .background(PastelTheme.lavenderBubble)
+                        .clipShape(Circle())
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Top Category")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+
                         Text("None yet")
                             .font(.system(.headline, design: .rounded, weight: .bold))
 
@@ -231,7 +248,7 @@ struct InsightsView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
 
-                    Text("Across \(elapsedDaysThisMonth) \(elapsedDaysThisMonth == 1 ? "day" : "days")")
+                    Text("Across \(elapsedDaysThisMonth) \(dayWord)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -306,6 +323,9 @@ struct InsightsView: View {
 
             VStack(spacing: 10) {
                 ForEach(allCategorySummaries) { item in
+                    let roundedPercent = Int(item.percentage.rounded())
+                    let amountColor: Color = item.total > 0 ? .primary : .secondary
+
                     HStack(spacing: 10) {
                         Image(systemName: item.category.iconName)
                             .font(.caption.weight(.semibold))
@@ -324,7 +344,7 @@ struct InsightsView: View {
 
                         Spacer()
 
-                        Text("\(Int(item.percentage.rounded()))%")
+                        Text("\(roundedPercent)%")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -332,7 +352,7 @@ struct InsightsView: View {
                         Text(item.total.formatted(.currency(code: "INR")))
                             .font(.system(.subheadline, design: .rounded, weight: .semibold))
                             .monospacedDigit()
-                            .foregroundStyle(item.total > 0 ? .primary : .secondary)
+                            .foregroundStyle(amountColor)
                     }
                 }
             }

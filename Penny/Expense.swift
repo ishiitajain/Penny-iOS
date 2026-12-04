@@ -8,62 +8,67 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-/// Soft pastel palette that adapts automatically between light and dark mode.
+/// Soft pastel colors that automatically adapt between light and dark mode.
 enum PastelTheme {
-    static let canvasBackground = Color(
-        UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? .systemGroupedBackground
-                : UIColor(red: 0.985, green: 0.969, blue: 0.945, alpha: 1.0) // Warm cream
-        }
+    static let canvasBackground = adaptive(
+        light: Color(red: 0.985, green: 0.969, blue: 0.945),
+        dark: Color(UIColor.systemGroupedBackground)
     )
 
     static let cardSurface = Color(UIColor.secondarySystemGroupedBackground)
 
     static let lavenderBubble = adaptive(
-        light: (0.925, 0.902, 0.992),
-        dark: (0.20, 0.17, 0.30)
+        light: Color(red: 0.925, green: 0.902, blue: 0.992),
+        dark: Color(red: 0.20, green: 0.17, blue: 0.30)
     )
 
     static let blushPinkBubble = adaptive(
-        light: (0.992, 0.906, 0.937),
-        dark: (0.30, 0.18, 0.23)
+        light: Color(red: 0.992, green: 0.906, blue: 0.937),
+        dark: Color(red: 0.30, green: 0.18, blue: 0.23)
     )
 
     static let babyBlueBubble = adaptive(
-        light: (0.894, 0.945, 0.996),
-        dark: (0.15, 0.24, 0.33)
+        light: Color(red: 0.894, green: 0.945, blue: 0.996),
+        dark: Color(red: 0.15, green: 0.24, blue: 0.33)
     )
 
     static let mintGreenBubble = adaptive(
-        light: (0.890, 0.965, 0.933),
-        dark: (0.15, 0.28, 0.23)
+        light: Color(red: 0.890, green: 0.965, blue: 0.933),
+        dark: Color(red: 0.15, green: 0.28, blue: 0.23)
     )
 
     static let peachBubble = adaptive(
-        light: (0.996, 0.925, 0.886),
-        dark: (0.31, 0.21, 0.16)
+        light: Color(red: 0.996, green: 0.925, blue: 0.886),
+        dark: Color(red: 0.31, green: 0.21, blue: 0.16)
+    )
+
+    static let lilacBubble = adaptive(
+        light: Color(red: 0.945, green: 0.894, blue: 0.976),
+        dark: Color(red: 0.26, green: 0.18, blue: 0.30)
     )
 
     static let warmCreamBubble = adaptive(
-        light: (0.969, 0.937, 0.886),
-        dark: (0.27, 0.24, 0.19)
+        light: Color(red: 0.969, green: 0.937, blue: 0.886),
+        dark: Color(red: 0.27, green: 0.24, blue: 0.19)
     )
 
-    static func adaptive(
-        light: (CGFloat, CGFloat, CGFloat),
-        dark: (CGFloat, CGFloat, CGFloat)
-    ) -> Color {
-        Color(
-            UIColor { traits in
-                let rgb = traits.userInterfaceStyle == .dark ? dark : light
-                return UIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1.0)
+    // Checks whether the iPhone is in Light or Dark Mode and returns the matching color.
+    static func adaptive(light: Color, dark: Color) -> Color {
+        Color(UIColor { traits in
+            if traits.userInterfaceStyle == .dark {
+                return UIColor(dark)
+            } else {
+                return UIColor(light)
             }
-        )
+        })
     }
 }
 
 /// Categories for classifying personal expenses.
+/// - String: gives each case a text name (e.g. "Food").
+/// - Codable: lets SwiftData save the category.
+/// - CaseIterable: lets us loop through all categories with ExpenseCategory.allCases.
+/// - Identifiable: lets SwiftUI ForEach uniquely identify each category.
 enum ExpenseCategory: String, Codable, CaseIterable, Identifiable {
     case food = "Food"
     case transport = "Transport"
@@ -73,7 +78,9 @@ enum ExpenseCategory: String, Codable, CaseIterable, Identifiable {
     case entertainment = "Entertainment"
     case other = "Other"
 
-    var id: String { rawValue }
+    var id: String {
+        return rawValue
+    }
 
     /// SF Symbol name representing each category.
     var iconName: String {
@@ -109,7 +116,7 @@ enum ExpenseCategory: String, Codable, CaseIterable, Identifiable {
         case .health:
             return PastelTheme.mintGreenBubble
         case .entertainment:
-            return PastelTheme.adaptive(light: (0.945, 0.894, 0.976), dark: (0.26, 0.18, 0.30))
+            return PastelTheme.lilacBubble
         case .other:
             return PastelTheme.warmCreamBubble
         }
@@ -119,24 +126,46 @@ enum ExpenseCategory: String, Codable, CaseIterable, Identifiable {
     var color: Color {
         switch self {
         case .food:
-            return PastelTheme.adaptive(light: (0.82, 0.41, 0.20), dark: (0.98, 0.70, 0.52))
+            return PastelTheme.adaptive(
+                light: Color(red: 0.82, green: 0.41, blue: 0.20),
+                dark: Color(red: 0.98, green: 0.70, blue: 0.52)
+            )
         case .transport:
-            return PastelTheme.adaptive(light: (0.18, 0.47, 0.78), dark: (0.58, 0.80, 1.00))
+            return PastelTheme.adaptive(
+                light: Color(red: 0.18, green: 0.47, blue: 0.78),
+                dark: Color(red: 0.58, green: 0.80, blue: 1.00)
+            )
         case .shopping:
-            return PastelTheme.adaptive(light: (0.78, 0.28, 0.47), dark: (0.98, 0.64, 0.77))
+            return PastelTheme.adaptive(
+                light: Color(red: 0.78, green: 0.28, blue: 0.47),
+                dark: Color(red: 0.98, green: 0.64, blue: 0.77)
+            )
         case .bills:
-            return PastelTheme.adaptive(light: (0.42, 0.30, 0.78), dark: (0.77, 0.69, 1.00))
+            return PastelTheme.adaptive(
+                light: Color(red: 0.42, green: 0.30, blue: 0.78),
+                dark: Color(red: 0.77, green: 0.69, blue: 1.00)
+            )
         case .health:
-            return PastelTheme.adaptive(light: (0.14, 0.54, 0.39), dark: (0.52, 0.88, 0.72))
+            return PastelTheme.adaptive(
+                light: Color(red: 0.14, green: 0.54, blue: 0.39),
+                dark: Color(red: 0.52, green: 0.88, blue: 0.72)
+            )
         case .entertainment:
-            return PastelTheme.adaptive(light: (0.58, 0.30, 0.72), dark: (0.86, 0.67, 0.96))
+            return PastelTheme.adaptive(
+                light: Color(red: 0.58, green: 0.30, blue: 0.72),
+                dark: Color(red: 0.86, green: 0.67, blue: 0.96)
+            )
         case .other:
-            return PastelTheme.adaptive(light: (0.52, 0.42, 0.28), dark: (0.86, 0.78, 0.65))
+            return PastelTheme.adaptive(
+                light: Color(red: 0.52, green: 0.42, blue: 0.28),
+                dark: Color(red: 0.86, green: 0.78, blue: 0.65)
+            )
         }
     }
 }
 
 /// SwiftData model representing a single expense stored locally on the device.
+/// @Model tells SwiftData to save instances of this class in the local database.
 @Model
 final class Expense {
     var title: String
@@ -157,7 +186,9 @@ enum SpendingChartPeriod: String, CaseIterable, Identifiable {
     case weekly = "Weekly"
     case monthly = "Monthly"
 
-    var id: String { rawValue }
+    var id: String {
+        return rawValue
+    }
 }
 
 /// One day's total spending for Swift Charts.
@@ -165,7 +196,9 @@ struct DailySpendingPoint: Identifiable {
     let date: Date
     let amount: Double
 
-    var id: Date { date }
+    var id: Date {
+        return date
+    }
 }
 
 /// Spending summary for a single expense category.
@@ -174,83 +207,111 @@ struct CategorySpendingSummary: Identifiable {
     let total: Double
     let percentage: Double
 
-    var id: ExpenseCategory { category }
+    var id: ExpenseCategory {
+        return category
+    }
 }
 
-/// Pure helper functions that compute summaries and chart data from saved Expense records.
+/// Helper functions that calculate totals, chart points, and comparisons from saved expenses.
+/// Using an enum with no cases prevents creating instances; we only call its static functions.
 enum ExpenseAnalytics {
+    /// Returns only the expenses that fall in the same month and year as `referenceDate`.
     static func expenses(
         from allExpenses: [Expense],
         inMonthOf referenceDate: Date = .now,
         calendar: Calendar = .current
     ) -> [Expense] {
-        allExpenses.filter { calendar.isDate($0.date, equalTo: referenceDate, toGranularity: .month) }
+        var matchingExpenses: [Expense] = []
+        for expense in allExpenses {
+            if calendar.isDate(expense.date, equalTo: referenceDate, toGranularity: .month) {
+                matchingExpenses.append(expense)
+            }
+        }
+        return matchingExpenses
     }
 
+    /// Sums the total amount spent in the month of `referenceDate`.
     static func total(
         for allExpenses: [Expense],
         inMonthOf referenceDate: Date = .now,
         calendar: Calendar = .current
     ) -> Double {
-        expenses(from: allExpenses, inMonthOf: referenceDate, calendar: calendar)
-            .reduce(0) { $0 + $1.amount }
+        let monthExpenses = expenses(from: allExpenses, inMonthOf: referenceDate, calendar: calendar)
+        var sum = 0.0
+        for expense in monthExpenses {
+            sum += expense.amount
+        }
+        return sum
     }
 
+    /// Returns a date in the month before `referenceDate`.
     static func previousMonthDate(
         relativeTo referenceDate: Date = .now,
         calendar: Calendar = .current
     ) -> Date {
-        calendar.date(byAdding: .month, value: -1, to: referenceDate) ?? referenceDate
+        if let earlierDate = calendar.date(byAdding: .month, value: -1, to: referenceDate) {
+            return earlierDate
+        }
+        return referenceDate
     }
 
     /// Returns percentage change from the previous month, or nil when previous month spending is zero.
     static func monthOverMonthPercentage(current: Double, previous: Double) -> Double? {
-        guard previous > 0 else { return nil }
+        if previous <= 0 {
+            return nil
+        }
         return ((current - previous) / previous) * 100
     }
 
+    /// Builds daily spending totals for either the last 7 days (weekly) or the full current month.
     static func dailySpending(
         for allExpenses: [Expense],
         period: SpendingChartPeriod,
         referenceDate: Date = .now,
         calendar: Calendar = .current
     ) -> [DailySpendingPoint] {
-        // Group all expenses by calendar day first for quick lookup.
+        // Step 1: Add up expenses for each calendar day into a dictionary.
         var totalsByDay: [Date: Double] = [:]
         for expense in allExpenses {
             let day = calendar.startOfDay(for: expense.date)
-            totalsByDay[day, default: 0] += expense.amount
+            if let existingTotal = totalsByDay[day] {
+                totalsByDay[day] = existingTotal + expense.amount
+            } else {
+                totalsByDay[day] = expense.amount
+            }
         }
 
+        // Step 2: Create one chart point for every day in the selected period.
+        var points: [DailySpendingPoint] = []
         let today = calendar.startOfDay(for: referenceDate)
 
         switch period {
         case .weekly:
-            return (-6...0).compactMap { offset in
-                guard let day = calendar.date(byAdding: .day, value: offset, to: today) else {
-                    return nil
+            // -6 means 6 days ago, and 0 means today (7 days total).
+            for offset in -6...0 {
+                if let day = calendar.date(byAdding: .day, value: offset, to: today) {
+                    let amount = totalsByDay[day] ?? 0
+                    points.append(DailySpendingPoint(date: day, amount: amount))
                 }
-                return DailySpendingPoint(date: day, amount: totalsByDay[day] ?? 0)
             }
 
         case .monthly:
-            guard
-                let monthInterval = calendar.dateInterval(of: .month, for: referenceDate),
-                let dayRange = calendar.range(of: .day, in: .month, for: referenceDate)
-            else {
-                return []
-            }
-
-            let monthStart = calendar.startOfDay(for: monthInterval.start)
-            return dayRange.compactMap { dayNumber in
-                guard let day = calendar.date(byAdding: .day, value: dayNumber - 1, to: monthStart) else {
-                    return nil
+            if let monthInterval = calendar.dateInterval(of: .month, for: referenceDate),
+               let dayRange = calendar.range(of: .day, in: .month, for: referenceDate) {
+                let monthStart = calendar.startOfDay(for: monthInterval.start)
+                for dayNumber in dayRange {
+                    if let day = calendar.date(byAdding: .day, value: dayNumber - 1, to: monthStart) {
+                        let amount = totalsByDay[day] ?? 0
+                        points.append(DailySpendingPoint(date: day, amount: amount))
+                    }
                 }
-                return DailySpendingPoint(date: day, amount: totalsByDay[day] ?? 0)
             }
         }
+
+        return points
     }
 
+    /// Calculates total spending and percentage share for each category in the given month.
     static func categoryBreakdown(
         for allExpenses: [Expense],
         inMonthOf referenceDate: Date = .now,
@@ -258,30 +319,50 @@ enum ExpenseAnalytics {
         calendar: Calendar = .current
     ) -> [CategorySpendingSummary] {
         let monthExpenses = expenses(from: allExpenses, inMonthOf: referenceDate, calendar: calendar)
-        let monthTotal = monthExpenses.reduce(0) { $0 + $1.amount }
-
-        let summaries: [CategorySpendingSummary] = ExpenseCategory.allCases.compactMap { category in
-            let total = monthExpenses
-                .filter { $0.category == category }
-                .reduce(0) { $0 + $1.amount }
-
-            if !includeZeroCategories && total <= 0 {
-                return nil
-            }
-
-            let percentage = monthTotal > 0 ? (total / monthTotal) * 100 : 0
-            return CategorySpendingSummary(category: category, total: total, percentage: percentage)
+        var monthTotal = 0.0
+        for expense in monthExpenses {
+            monthTotal += expense.amount
         }
 
-        return summaries.sorted { $0.total > $1.total }
+        var summaries: [CategorySpendingSummary] = []
+
+        for category in ExpenseCategory.allCases {
+            var categoryTotal = 0.0
+            for expense in monthExpenses {
+                if expense.category == category {
+                    categoryTotal += expense.amount
+                }
+            }
+
+            if includeZeroCategories || categoryTotal > 0 {
+                var percentage = 0.0
+                if monthTotal > 0 {
+                    percentage = (categoryTotal / monthTotal) * 100
+                }
+
+                let summary = CategorySpendingSummary(
+                    category: category,
+                    total: categoryTotal,
+                    percentage: percentage
+                )
+                summaries.append(summary)
+            }
+        }
+
+        // Sort from highest spending category to lowest.
+        return summaries.sorted { first, second in
+            first.total > second.total
+        }
     }
 
+    /// Divides this month's total spending by the number of days passed so far this month.
     static func averageDailySpending(
         for allExpenses: [Expense],
         inMonthOf referenceDate: Date = .now,
         calendar: Calendar = .current
     ) -> Double {
-        let elapsedDays = max(1, calendar.component(.day, from: referenceDate))
+        let dayOfMonth = calendar.component(.day, from: referenceDate)
+        let elapsedDays = max(1, dayOfMonth)
         let monthTotal = total(for: allExpenses, inMonthOf: referenceDate, calendar: calendar)
         return monthTotal / Double(elapsedDays)
     }

@@ -7,21 +7,17 @@ import SwiftData
 import SwiftUI
 
 struct AddExpenseView: View {
-    // Access SwiftData's model context to insert the new expense.
+    // Gives us access to SwiftData so we can insert the new expense.
     @Environment(\.modelContext) private var modelContext
-    // Dismiss action provided by SwiftUI to close this sheet.
+    // Built-in SwiftUI action to close this modal sheet.
     @Environment(\.dismiss) private var dismiss
 
-    // Local form state for the user's input.
     @State private var title = ""
     @State private var amountText = ""
     @State private var category: ExpenseCategory = .food
     @State private var date: Date = .now
 
-    // Allows tapping anywhere inside the amount row to focus the numeric keyboard.
-    @FocusState private var isAmountFocused: Bool
-
-    // Adaptive grid: 2 roomy columns on iPhone, 3 columns on wider screens.
+    // Adaptive grid: 2 columns on iPhone, 3 columns on wider screens.
     private let categoryColumns = [
         GridItem(.adaptive(minimum: 145), spacing: 10)
     ]
@@ -36,8 +32,11 @@ struct AddExpenseView: View {
 
     // Only allow saving when the expense has a non-empty name and a positive amount.
     private var canSave: Bool {
-        guard let amount = parsedAmount else { return false }
-        return !trimmedTitle.isEmpty && amount > 0
+        if let amount = parsedAmount, !trimmedTitle.isEmpty, amount > 0 {
+            return true
+        } else {
+            return false
+        }
     }
 
     var body: some View {
@@ -93,13 +92,8 @@ struct AddExpenseView: View {
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .keyboardType(.decimalPad)
-                        .focused($isAmountFocused)
                 }
                 .padding(.vertical, 4)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    isAmountFocused = true
-                }
             }
 
             Divider()
@@ -133,9 +127,15 @@ struct AddExpenseView: View {
             LazyVGrid(columns: categoryColumns, spacing: 10) {
                 ForEach(ExpenseCategory.allCases) { item in
                     let isSelected = item == category
+                    let chipBackground = isSelected
+                        ? item.pastelBackground
+                        : Color(UIColor.tertiarySystemGroupedBackground)
+                    let borderColor = isSelected ? item.color.opacity(0.75) : Color.clear
+                    let labelColor = isSelected ? item.color : Color.primary
+                    let labelWeight: Font.Weight = isSelected ? .semibold : .medium
 
                     Button {
-                        withAnimation(.snappy(duration: 0.2)) {
+                        withAnimation {
                             category = item
                         }
                     } label: {
@@ -148,8 +148,8 @@ struct AddExpenseView: View {
                                 .clipShape(Circle())
 
                             Text(item.rawValue)
-                                .font(.subheadline.weight(isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? item.color : .primary)
+                                .font(.subheadline.weight(labelWeight))
+                                .foregroundStyle(labelColor)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
 
@@ -158,18 +158,14 @@ struct AddExpenseView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 9)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            isSelected
-                                ? item.pastelBackground
-                                : Color(UIColor.tertiarySystemGroupedBackground)
-                        )
+                        .background(chipBackground)
                         .clipShape(Capsule())
                         .overlay(
                             Capsule()
-                                .stroke(isSelected ? item.color.opacity(0.75) : Color.clear, lineWidth: 1.5)
+                                .stroke(borderColor, lineWidth: 1.5)
                         )
                     }
-                    .buttonStyle(CategoryChipButtonStyle())
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -220,16 +216,6 @@ struct AddExpenseView: View {
         modelContext.insert(expense)
         try? modelContext.save()
         dismiss()
-    }
-}
-
-/// Subtle spring press feedback for category chips.
-private struct CategoryChipButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
-            .opacity(configuration.isPressed ? 0.9 : 1.0)
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }
 
